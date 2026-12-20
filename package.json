@@ -1,0 +1,32 @@
+{
+    "name":  "mclog-erp",
+    "version":  "1.0.0",
+    "private":  true,
+    "description":  "ERP local para operações de transporte e consultoria logística",
+    "workspaces":  [
+                       "backend",
+                       "frontend"
+                   ],
+    "scripts":  {
+                    "postinstall":  "prisma generate --schema backend/prisma/schema.prisma",
+                    "setup":  "node scripts/local-demo.js setup",
+                    "dev":  "node scripts/local-demo.js dev",
+                    "build":  "npm run build --workspace=backend \u0026\u0026 npm run build --workspace=frontend",
+                    "lint":  "node scripts/check-syntax.js",
+                    "test:unit":  "npm run test:unit --workspace=backend",
+                    "test:http":  "node --test backend/tests/unit/http-security.test.js",
+                    "test:integration":  "node scripts/local-demo.js test",
+                    "stop":  "node scripts/local-demo.js stop"
+                },
+    "keywords":  [
+                     "logistics",
+                     "erp",
+                     "crm",
+                     "express",
+                     "react",
+                     "postgresql",
+                     "prisma"
+                 ],
+    "author":  "Enzo Canedo",
+    "license":  "MIT"
+}

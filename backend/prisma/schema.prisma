@@ -1,0 +1,1115 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// ==========================================
+// 1. ORGANIZAÇÃO, USUÁRIOS E SEGURANÇA
+// ==========================================
+
+model Organization {
+  id          String   @id @default(uuid())
+  name        String
+  legalName   String?  @map("legal_name")
+  taxId       String?  @map("tax_id")
+  phone       String?
+  email       String?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  users              User[]
+  auditLogs          AuditLog[]
+  idempotencyRecords IdempotencyRecord[]
+  customers          Customer[]
+  opportunities      Opportunity[]
+  proposals          Proposal[]
+  services           Service[]
+  transportOrders    TransportOrder[]
+  vehicles           Vehicle[]
+  drivers            Driver[]
+  resourceReservations ResourceReservation[]
+  trips              Trip[]
+  routeTemplates     RouteTemplate[]
+  fuelStations       FuelStation[]
+  cargoLocations     CargoLocation[]
+  cargoItems         CargoItem[]
+  cargoMovements     CargoMovement[]
+  financialAccounts  FinancialAccount[]
+  financialCategories FinancialCategory[]
+  financialTitles    FinancialTitle[]
+  moneyMovements     MoneyMovement[]
+  economicEntries    EconomicEntry[]
+  attachments        Attachment[]
+  reportGoals        ReportGoal[]
+  manualIndicators   ManualIndicator[]
+  collaborators      Collaborator[]
+
+  @@map("organizations")
+}
+
+model ReportGoal {
+  id             String @id @default(uuid())
+  organizationId String @map("organization_id")
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  title          String @db.VarChar(180)
+  level          String @db.VarChar(20)
+  metricId       String @map("metric_id") @db.VarChar(80)
+  direction      String @db.VarChar(12)
+  baseline       Decimal @db.Decimal(14, 2)
+  target         Decimal @db.Decimal(14, 2)
+  owner          String @db.VarChar(100)
+  startDate      DateTime @db.Date @map("start_date")
+  endDate        DateTime @db.Date @map("end_date")
+  currentValue   Decimal? @db.Decimal(14, 2) @map("current_value")
+  statusOverride String? @db.VarChar(20) @map("status_override")
+  createdById    String? @map("created_by_id")
+  createdBy      User? @relation("ReportGoalCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedById    String? @map("updated_by_id")
+  updatedBy      User? @relation("ReportGoalEditor", fields: [updatedById], references: [id], onDelete: SetNull)
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+  @@index([organizationId])
+  @@map("report_goals")
+}
+
+model User {
+  id             String   @id @default(uuid())
+  organizationId String   @map("organization_id")
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  username       String   @unique
+  name           String
+  email          String   @unique
+  passwordHash   String   @map("password_hash")
+  role           String   @default("OPERATOR") // ADMIN, OPERATOR
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  auditLogs      AuditLog[]
+  createdReportGoals ReportGoal[] @relation("ReportGoalCreator")
+  updatedReportGoals ReportGoal[] @relation("ReportGoalEditor")
+  uploadedAttachments Attachment[]
+  manualIndicatorEntries ManualIndicatorEntry[]
+  collaborator         Collaborator?
+
+  @@map("users")
+}
+
+model ManualIndicator {
+  id             String   @id @default(uuid())
+  organizationId String   @map("organization_id")
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String   @db.VarChar(160)
+  description    String?  @db.VarChar(2000)
+  unit           String   @db.VarChar(40)
+  periodicity    String   @db.VarChar(12)
+  direction      String   @db.VarChar(10)
+  target         Decimal? @db.Decimal(16, 4)
+  version        Int      @default(1)
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+  entries        ManualIndicatorEntry[]
+
+  @@unique([organizationId, id])
+  @@map("manual_indicators")
+}
+
+model ManualIndicatorEntry {
+  id             String   @id @default(uuid())
+  organizationId String   @map("organization_id")
+  indicatorId    String   @map("indicator_id")
+  indicator      ManualIndicator @relation(fields: [organizationId, indicatorId], references: [organizationId, id], onDelete: Cascade)
+  authorId       String?  @map("author_id")
+  author         User?    @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  date           DateTime @db.Date
+  periodStart    DateTime @db.Date @map("period_start")
+  value          Decimal  @db.Decimal(16, 4)
+  notes          String?  @db.VarChar(2000)
+  version        Int      @default(1)
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@unique([organizationId, indicatorId, periodStart], map: "manual_indicator_entries_period_key")
+  @@map("manual_indicator_entries")
+}
+
+model Collaborator {
+  id             String    @id @default(uuid())
+  organizationId String    @map("organization_id")
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId         String?   @unique @map("user_id")
+  user           User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  name           String    @db.VarChar(160)
+  email          String?   @db.VarChar(254)
+  phone          String?   @db.VarChar(40)
+  document       String?   @db.VarChar(40)
+  position       String    @db.VarChar(120)
+  admissionDate  DateTime? @db.Date @map("admission_date")
+  status         String    @default("ATIVO") @db.VarChar(10)
+  version        Int       @default(1)
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  @@unique([organizationId, document])
+  @@index([organizationId, status, name])
+  @@map("collaborators")
+}
+
+model Session {
+  session_id String   @id @db.VarChar(128)
+  expires    Int
+  data       String?  @db.Text
+
+  @@index([expires])
+  @@map("sessions")
+}
+
+model AuditLog {
+  id             String   @id @default(uuid())
+  organizationId String   @map("organization_id")
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId         String?  @map("user_id")
+  user           User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action         String
+  entityType     String   @map("entity_type")
+  entityId       String?  @map("entity_id")
+  payload        String?  @db.Text
+  ipAddress      String?  @map("ip_address")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@index([organizationId, entityType, entityId])
+  @@index([organizationId, createdAt, id])
+  @@map("audit_logs")
+}
+
+model IdempotencyRecord {
+  id             String   @id @default(uuid())
+  organizationId String   @map("organization_id")
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  idempotencyKey String   @map("idempotency_key")
+  operationType  String   @map("operation_type")
+  payloadHash    String   @map("payload_hash")
+  responseStatus Int      @map("response_status")
+  responseBody   String   @db.Text @map("response_body")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@unique([organizationId, idempotencyKey, operationType])
+  @@map("idempotency_records")
+}
+
+// ==========================================
+// 2. CLIENTES, CRM E PROPOSTAS
+// ==========================================
+
+model Customer {
+  id             String   @id @default(uuid())
+  organizationId String   @map("organization_id")
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  tradeName      String?  @map("trade_name")
+  legalName      String?  @map("legal_name")
+  taxId          String?  @map("tax_id") // CNPJ ou CPF textual
+  email          String?
+  phone          String?
+  status         String   @default("ATIVO") // ATIVO, INATIVO
+  notes          String?  @db.Text
+  version        Int      @default(1)
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  contacts       Contact[]
+  addresses      CustomerAddress[]
+  opportunities  Opportunity[]
+  proposals      Proposal[]
+  services       Service[]
+  transportOrders TransportOrder[] @relation("CustomerOrders")
+  payerOrders    TransportOrder[] @relation("PayerOrders")
+  cargoItems     CargoItem[]
+  financialTitles FinancialTitle[]
+  costAllocations CostAllocation[]
+  economicEntries EconomicEntry[]
+
+  @@map("customers")
+}
+
+model Contact {
+  id         String   @id @default(uuid())
+  customerId String   @map("client_id")
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  name       String
+  role       String?
+  email      String?
+  phone      String?
+  isPrimary  Boolean  @default(false) @map("is_primary")
+  notes      String?  @db.Text
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@map("contacts")
+}
+
+model CustomerAddress {
+  id         String   @id @default(uuid())
+  customerId String   @map("client_id")
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  label      String   @default("MATRIZ") // MATRIZ, FILIAL, BASE_OPERACIONAL, DOCA
+  street     String
+  number     String
+  complement String?
+  neighborhood String?
+  city       String
+  state      String
+  postalCode String?  @map("postal_code")
+  lat        Decimal? @db.Decimal(10, 7)
+  lng        Decimal? @db.Decimal(10, 7)
+  isDefault  Boolean  @default(false) @map("is_default")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  pickupOrders   TransportOrder[] @relation("SenderAddress")
+  deliveryOrders TransportOrder[] @relation("RecipientAddress")
+
+  @@map("customer_addresses")
+}
+
+model Opportunity {
+  id             String   @id @default(uuid())
+  organizationId String   @map("organization_id")
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  customerId     String   @map("client_id")
+  customer       Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  title          String
+  serviceType    String   @default("TRANSPORT") @map("service_type") // TRANSPORT, CONSULTING
+  legacyServiceType String? @map("legacy_service_type")
+  estimatedValue Decimal  @default(0.00) @db.Decimal(14, 2) @map("estimated_value")
+  stage          String   @default("NOVO_CONTATO") // NOVO_CONTATO, QUALIFICACAO, LEVANTAMENTO, PROPOSTA, NEGOCIACAO, GANHO, PERDIDO
+  nextAction     String?  @map("next_action")
+  nextActionDate DateTime? @map("next_action_date")
+  lostReason     String?  @db.Text @map("lost_reason")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  activities     Activity[]
+  proposals      Proposal[]
+
+  @@map("opportunities")
+}
+
+model Activity {
+  id             String      @id @default(uuid())
+  opportunityId  String?     @map("opportunity_id")
+  opportunity    Opportunity? @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  userId         String?     @map("user_id")
+  type           String      @default("NOTE") // NOTE, CALL, MEETING, STATUS_CHANGE
+  description    String      @db.Text
+  createdAt      DateTime    @default(now()) @map("created_at")
+
+  @@map("activities")
+}
+
+model Proposal {
+  id             String   @id @default(uuid())
+  organizationId String   @map("organization_id")
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  customerId     String   @map("client_id")
+  customer       Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  opportunityId  String?  @map("opportunity_id")
+  opportunity    Opportunity? @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
+  code           String   @unique
+  currentVersion Int      @default(1) @map("current_version")
+  status         String   @default("DRAFT") // DRAFT, SENT, ACCEPTED, REJECTED, SUPERSEDED
+  validityDate   DateTime? @map("validity_date")
+  totalValue     Decimal  @default(0.00) @db.Decimal(14, 2) @map("total_value")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  versions       ProposalVersion[]
+  services       Service[]
+
+  @@map("proposals")
+}
+
+model ProposalVersion {
+  id             String   @id @default(uuid())
+  proposalId     String   @map("proposal_id")
+  proposal       Proposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+  versionNumber  Int      @map("version_number")
+  summary        String?  @db.Text
+  totalValue     Decimal  @default(0.00) @db.Decimal(14, 2) @map("total_value")
+  unitType       String   @default("FIXED") @map("unit_type") // FIXED, TRIP, KM, KG, TON, M3, HOUR
+  terms          String?  @db.Text
+  acceptedAt     DateTime? @map("accepted_at")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  items          ProposalItem[]
+
+  @@unique([proposalId, versionNumber])
+  @@map("proposal_versions")
+}
+
+model ProposalItem {
+  id                String   @id @default(uuid())
+  proposalVersionId String   @map("proposal_version_id")
+  proposalVersion   ProposalVersion @relation(fields: [proposalVersionId], references: [id], onDelete: Cascade)
+  description       String
+  quantity          Decimal  @default(1.00) @db.Decimal(12, 3)
+  unitPrice         Decimal  @default(0.00) @db.Decimal(14, 4) @map("unit_price")
+  totalPrice        Decimal  @default(0.00) @db.Decimal(14, 2) @map("total_price")
+
+  @@map("proposal_items")
+}
+
+// ==========================================
+// 3. SERVIÇOS E CONSULTORIA LOGÍSTICA
+// ==========================================
+
+model Service {
+  id             String   @id @default(uuid())
+  organizationId String   @map("organization_id")
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  customerId     String   @map("client_id")
+  customer       Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  proposalId     String?  @map("proposal_id")
+  proposal       Proposal? @relation(fields: [proposalId], references: [id], onDelete: SetNull)
+  code           String   @unique
+  title          String
+  type           String   @default("TRANSPORT") // TRANSPORT, CONSULTING
+  legacyType     String?  @map("legacy_type")
+  status         String   @default("PLANEJADO") // PLANEJADO, EM_ANDAMENTO, CONCLUIDO, CANCELADO
+  agreedPrice    Decimal  @default(0.00) @db.Decimal(14, 2) @map("agreed_price")
+  startDate      DateTime? @map("start_date")
+  endDate        DateTime? @map("end_date")
+  notes          String?  @db.Text
+  version        Int      @default(1)
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  consultingProject ConsultingProject?
+  transportOrders   TransportOrder[]
+  financialTitles   FinancialTitle[]
+  economicEntries   EconomicEntry[]
+
+  @@map("services")
+}
+
+model ConsultingProject {
+  id           String   @id @default(uuid())
+  serviceId    String   @unique @map("service_id")
+  service      Service  @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  scope        String?  @db.Text
+  deliverables String?  @db.Text
+  status       String   @default("DIAGNOSTICO") // DIAGNOSTICO, PLANO, IMPLANTACAO, VERIFICACAO, ENCERRAMENTO
+  progress     Int      @default(0)
+  startDate    DateTime? @map("start_date")
+  deadline     DateTime? @map("deadline")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  findings     Finding[]
+  measurements Measurement[]
+  deliverableTasks DeliverableTask[]
+
+  @@map("consulting_projects")
+}
+
+model Finding {
+  id                  String   @id @default(uuid())
+  consultingProjectId String   @map("consulting_project_id")
+  consultingProject   ConsultingProject @relation(fields: [consultingProjectId], references: [id], onDelete: Cascade)
+  title               String
+  evidence            String?  @db.Text
+  problemDescription  String?  @db.Text @map("problem_description")
+  rootCause           String?  @db.Text @map("root_cause")
+  estimatedImpact     Decimal? @db.Decimal(14, 2) @map("estimated_impact")
+  status              String   @default("IDENTIFICADO") // IDENTIFICADO, ANALISADO, PLANO_CRIADO, RESOLVIDO
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  actions             Action[]
+
+  @@map("findings")
+}
+
+model Action {
+  id              String   @id @default(uuid())
+  findingId       String   @map("finding_id")
+  finding         Finding  @relation(fields: [findingId], references: [id], onDelete: Cascade)
+  title           String
+  responsibleName String?  @map("responsible_name")
+  dueDate         DateTime? @map("due_date")
+  status          String   @default("PENDENTE") // PENDENTE, EM_ANDAMENTO, CONCLUIDO, CANCELADO
+  resolutionNotes String?  @db.Text @map("resolution_notes")
+  completedAt     DateTime? @map("completed_at")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@map("actions")
+}
+
+model Measurement {
+  id                  String   @id @default(uuid())
+  consultingProjectId String   @map("consulting_project_id")
+  consultingProject   ConsultingProject @relation(fields: [consultingProjectId], references: [id], onDelete: Cascade)
+  metricName          String   @map("metric_name")
+  unit                String   // HORAS, KG, DIAS, BRL, %
+  periodLabel         String?  @map("period_label")
+  beforeValue         Decimal? @db.Decimal(12, 3) @map("before_value")
+  afterValue          Decimal? @db.Decimal(12, 3) @map("after_value")
+  targetValue         Decimal? @db.Decimal(12, 3) @map("target_value")
+  estimatedSavings    Decimal? @db.Decimal(14, 2) @map("estimated_savings")
+  measuredSavings     Decimal? @db.Decimal(14, 2) @map("measured_savings")
+  source              String?
+  notes               String?  @db.Text
+  createdAt           DateTime @default(now()) @map("created_at")
+
+  @@map("measurements")
+}
+
+model DeliverableTask {
+  id                  String   @id @default(uuid())
+  consultingProjectId String   @map("consulting_project_id")
+  consultingProject   ConsultingProject @relation(fields: [consultingProjectId], references: [id], onDelete: Cascade)
+  title               String
+  description         String?  @db.Text
+  status              String   @default("PENDENTE") // PENDENTE, EM_ANDAMENTO, ENTREGUE
+  dueDate             DateTime? @map("due_date")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  @@map("deliverable_tasks")
+}
+
+// ==========================================
+// 4. ORDENS DE TRANSPORTE E REMESSAS
+// ==========================================
+
+model TransportOrder {
+  id                 String   @id @default(uuid())
+  organizationId     String   @map("organization_id")
+  organization       Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  serviceId          String?  @map("service_id")
+  service            Service? @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  customerId         String   @map("client_id")
+  customer           Customer @relation("CustomerOrders", fields: [customerId], references: [id], onDelete: Cascade)
+  payerCustomerId    String?  @map("payer_customer_id")
+  payerCustomer      Customer? @relation("PayerOrders", fields: [payerCustomerId], references: [id], onDelete: SetNull)
+  senderAddressId    String?  @map("sender_address_id")
+  senderAddress      CustomerAddress? @relation("SenderAddress", fields: [senderAddressId], references: [id], onDelete: SetNull)
+  recipientAddressId String?  @map("recipient_address_id")
+  recipientAddress   CustomerAddress? @relation("RecipientAddress", fields: [recipientAddressId], references: [id], onDelete: SetNull)
+  code               String   @unique
+  cargoDescription   String   @map("cargo_description")
+  totalWeightKg      Decimal  @default(0.00) @db.Decimal(12, 3) @map("total_weight_kg")
+  totalVolumeM3      Decimal  @default(0.00) @db.Decimal(12, 3) @map("total_volume_m3")
+  packageCount       Int      @default(1) @map("package_count")
+  freightValue       Decimal  @default(0.00) @db.Decimal(14, 2) @map("freight_value")
+  status             String   @default("PREVISTO") // PREVISTO, CONFIRMADO, AGUARDANDO_COLETA, RECEBIDO_BASE, SEPARADO, ALOCADO, PARCIALMENTE_ENTREGUE, ENTREGUE, CONCLUIDO, CANCELADO
+  pickupWindowStart  DateTime? @map("pickup_window_start")
+  pickupWindowEnd    DateTime? @map("pickup_window_end")
+  deliveryWindowStart DateTime? @map("delivery_window_start")
+  deliveryWindowEnd  DateTime? @map("delivery_window_end")
+  notes              String?  @db.Text
+  version            Int      @default(1)
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  shipmentLines      ShipmentLine[]
+  tripAllocations    TripAllocation[]
+  cargoItems         CargoItem[]
+
+  @@map("transport_orders")
+}
+
+model ShipmentLine {
+  id               String   @id @default(uuid())
+  transportOrderId String   @map("transport_order_id")
+  transportOrder   TransportOrder @relation(fields: [transportOrderId], references: [id], onDelete: Cascade)
+  description      String
+  packageCount     Int      @default(1) @map("package_count")
+  weightKg         Decimal  @default(0.00) @db.Decimal(12, 3) @map("weight_kg")
+  volumeM3         Decimal  @default(0.00) @db.Decimal(12, 3) @map("volume_m3")
+  isHazardous      Boolean  @default(false) @map("is_hazardous")
+  temperatureControl String? @map("temperature_control")
+  notes            String?  @db.Text
+
+  @@map("shipment_lines")
+}
+
+// ==========================================
+// 5. FROTA, VEÍCULOS E MOTORISTAS
+// ==========================================
+
+model Vehicle {
+  id                    String   @id @default(uuid())
+  organizationId        String   @map("organization_id")
+  organization          Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  type                  String   @default("TRUCK") // TRUCK, CAVALO, CARRETA_SEMIRREBOQUE
+  plate                 String   @unique
+  model                 String
+  usefulLengthM         Decimal? @db.Decimal(6, 2) @map("useful_length_m")
+  usefulWidthM          Decimal? @db.Decimal(6, 2) @map("useful_width_m")
+  usefulHeightM         Decimal? @db.Decimal(6, 2) @map("useful_height_m")
+  maxWeightKg           Decimal  @default(0.00) @db.Decimal(12, 3) @map("max_weight_kg")
+  maxVolumeM3           Decimal  @default(0.00) @db.Decimal(12, 3) @map("max_volume_m3")
+  capacityValidated     Boolean  @default(false) @map("capacity_validated")
+  averageConsumptionKmL Decimal? @db.Decimal(5, 2) @map("average_consumption_km_l")
+  status                String   @default("DISPONIVEL") // DISPONIVEL, EM_VIAGEM, MANUTENCAO, INATIVO
+  notes                 String?  @db.Text
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+
+  tripsAsPrimary        Trip[]
+  reservations          ResourceReservation[]
+  fuelings              Fueling[]
+  economicEntries       EconomicEntry[]
+
+  @@map("vehicles")
+}
+
+model Driver {
+  id             String   @id @default(uuid())
+  organizationId String   @map("organization_id")
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  cpf            String?  @unique
+  cnhNumber      String?  @map("cnh_number")
+  cnhCategory    String?  @map("cnh_category")
+  phone          String?
+  status         String   @default("ATIVO") // ATIVO, EM_VIAGEM, FOLGA, INATIVO
+  notes          String?  @db.Text
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  trips          Trip[]
+  reservations   ResourceReservation[]
+  advances       TripAdvance[]
+  expenseClaims  ExpenseClaim[]
+  tripSettlements TripSettlement[]
+
+  @@map("drivers")
+}
+
+model ResourceReservation {
+  id             String   @id @default(uuid())
+  organizationId String   @map("organization_id")
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  tripId         String?  @map("trip_id")
+  trip           Trip?    @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  vehicleId      String?  @map("vehicle_id")
+  vehicle        Vehicle? @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  driverId       String?  @map("driver_id")
+  driver         Driver?  @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  startAt        DateTime @map("start_at")
+  endAt          DateTime @map("end_at")
+  status         String   @default("RESERVADO") // RESERVADO, CONFIRMADO, CANCELADO
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@index([vehicleId, startAt, endAt])
+  @@index([driverId, startAt, endAt])
+  @@map("resource_reservations")
+}
+
+// ==========================================
+// 6. VIAGENS, PARADAS E ALOCAÇÕES
+// ==========================================
+
+model Trip {
+  id                 String   @id @default(uuid())
+  organizationId     String   @map("organization_id")
+  organization       Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  code               String   @unique
+  routeTemplateId    String?  @map("route_template_id")
+  routeTemplate      RouteTemplate? @relation(fields: [routeTemplateId], references: [id], onDelete: SetNull)
+  routeSnapshot      String?  @db.Text @map("route_snapshot")
+  vehicleId          String   @map("vehicle_id")
+  vehicle            Vehicle  @relation(fields: [vehicleId], references: [id])
+  driverId           String   @map("driver_id")
+  driver             Driver   @relation(fields: [driverId], references: [id])
+  status             String   @default("PLANEJADA") // PLANEJADA, PREPARACAO, LIBERADA, EM_TRANSITO, ENTREGUE_RETORNADA, EM_ACERTO, ENCERRADA, CANCELADA
+  initialOdometer    Decimal? @db.Decimal(10, 2) @map("initial_odometer")
+  finalOdometer      Decimal? @db.Decimal(10, 2) @map("final_odometer")
+  totalKmEstimated   Decimal  @default(0.00) @db.Decimal(10, 2) @map("total_km_estimated")
+  totalKmReal        Decimal? @db.Decimal(10, 2) @map("total_km_real")
+  emptyKm            Decimal  @default(0.00) @db.Decimal(10, 2) @map("empty_km")
+  plannedDepartureAt DateTime? @map("planned_departure_at")
+  actualDepartureAt  DateTime? @map("actual_departure_at")
+  plannedArrivalAt   DateTime? @map("planned_arrival_at")
+  actualArrivalAt    DateTime? @map("actual_arrival_at")
+  cancelReason       String?  @db.Text @map("cancel_reason")
+  version            Int      @default(1)
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  stops              TripStop[]
+  allocations        TripAllocation[]
+  reservations       ResourceReservation[]
+  advances           TripAdvance[]
+  expenseClaims      ExpenseClaim[]
+  fuelings           Fueling[]
+  settlement         TripSettlement?
+  financialTitles    FinancialTitle[]
+  economicEntries    EconomicEntry[]
+
+  @@map("trips")
+}
+
+model TripStop {
+  id                   String   @id @default(uuid())
+  tripId               String   @map("trip_id")
+  trip                 Trip     @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  sequenceOrder        Int      @map("sequence_order")
+  stopType             String   @default("COLETA") // COLETA, ENTREGA, BASE, PARADA_TECNICA
+  locationName         String   @map("location_name")
+  addressText          String   @map("address_text")
+  plannedAt            DateTime? @map("planned_at")
+  arrivedAt            DateTime? @map("arrived_at")
+  departedAt           DateTime? @map("departed_at")
+  accumulatedWeightKg  Decimal  @default(0.00) @db.Decimal(12, 3) @map("accumulated_weight_kg")
+  accumulatedVolumeM3  Decimal  @default(0.00) @db.Decimal(12, 3) @map("accumulated_volume_m3")
+  notes                String?  @db.Text
+
+  originAllocations    TripAllocation[] @relation("OriginStop")
+  destinationAllocations TripAllocation[] @relation("DestinationStop")
+
+  @@unique([tripId, sequenceOrder])
+  @@map("trip_stops")
+}
+
+model TripAllocation {
+  id                String   @id @default(uuid())
+  tripId            String   @map("trip_id")
+  trip              Trip     @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  transportOrderId  String   @map("transport_order_id")
+  transportOrder    TransportOrder @relation(fields: [transportOrderId], references: [id], onDelete: Cascade)
+  allocatedWeightKg Decimal  @default(0.00) @db.Decimal(12, 3) @map("allocated_weight_kg")
+  allocatedVolumeM3 Decimal  @default(0.00) @db.Decimal(12, 3) @map("allocated_volume_m3")
+  packageCount      Int      @default(1) @map("package_count")
+  originStopId      String?  @map("origin_stop_id")
+  originStop        TripStop? @relation("OriginStop", fields: [originStopId], references: [id], onDelete: SetNull)
+  destinationStopId String?  @map("destination_stop_id")
+  destinationStop   TripStop? @relation("DestinationStop", fields: [destinationStopId], references: [id], onDelete: SetNull)
+  status            String   @default("ALOCADO") // ALOCADO, EMBARCADO, ENTREGUE
+
+  @@map("trip_allocations")
+}
+
+// ==========================================
+// 7. CUSTÓDIA DE CARGAS E BASE OPERACIONAL
+// ==========================================
+
+model CargoLocation {
+  id             String   @id @default(uuid())
+  organizationId String   @map("organization_id")
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  code           String   @unique
+  zone           String   @default("RECEBIMENTO") // RECEBIMENTO, ARMAZENAGEM, SEPARACAO, EXPEDICAO
+  status         String   @default("LIVRE") // LIVRE, OCUPADO, BLOQUEADO
+  notes          String?  @db.Text
+
+  items          CargoItem[]
+  fromMovements  CargoMovement[] @relation("FromLocation")
+  toMovements    CargoMovement[] @relation("ToLocation")
+
+  @@map("cargo_locations")
+}
+
+model CargoItem {
+  id                 String   @id @default(uuid())
+  organizationId     String   @map("organization_id")
+  organization       Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  transportOrderId   String?  @map("transport_order_id")
+  transportOrder     TransportOrder? @relation(fields: [transportOrderId], references: [id], onDelete: SetNull)
+  customerId         String   @map("client_id")
+  customer           Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  description        String
+  packageCount       Int      @default(1) @map("package_count")
+  weightKg           Decimal  @default(0.00) @db.Decimal(12, 3) @map("weight_kg")
+  volumeM3           Decimal  @default(0.00) @db.Decimal(12, 3) @map("volume_m3")
+  currentLocationId  String?  @map("current_location_id")
+  currentLocation    CargoLocation? @relation(fields: [currentLocationId], references: [id], onDelete: SetNull)
+  status             String   @default("RECEBIDO") // RECEBIDO, ARMAZENADO, SEPARADO, EMBARCADO, ENTREGUE, AVARIADO
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  movements          CargoMovement[]
+
+  @@map("cargo_items")
+}
+
+model CargoMovement {
+  id             String   @id @default(uuid())
+  organizationId String   @map("organization_id")
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  cargoItemId    String   @map("cargo_item_id")
+  cargoItem      CargoItem @relation(fields: [cargoItemId], references: [id], onDelete: Cascade)
+  movementType   String   @map("movement_type") // RECEBIMENTO, CONFERENCIA, TRANSFERENCIA_POSICAO, SEPARACAO, EMBARQUE, RETORNO_DEVOLUCAO, AJUSTE
+  fromLocationId String?  @map("from_location_id")
+  fromLocation   CargoLocation? @relation("FromLocation", fields: [fromLocationId], references: [id], onDelete: SetNull)
+  toLocationId   String?  @map("to_location_id")
+  toLocation     CargoLocation? @relation("ToLocation", fields: [toLocationId], references: [id], onDelete: SetNull)
+  quantity       Int      @default(1)
+  responsibleName String  @map("responsible_name")
+  reason         String?  @db.Text
+  discrepancyNotes String? @db.Text @map("discrepancy_notes")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@map("cargo_movements")
+}
+
+// ==========================================
+// 8. ROTAS, POSTOS E PREÇOS DE COMBUSTÍVEL
+// ==========================================
+
+model RouteTemplate {
+  id                     String   @id @default(uuid())
+  organizationId         String   @map("organization_id")
+  organization           Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  code                   String   @unique
+  name                   String
+  originCity             String   @map("origin_city")
+  destinationCity        String   @map("destination_city")
+  direction              String   @default("IDA") // IDA, VOLTA, CIRCULAR
+  highways               String?
+  validatedDistanceKm    Decimal  @default(0.00) @db.Decimal(10, 2) @map("validated_distance_km")
+  estimatedDurationHours Decimal? @db.Decimal(6, 2) @map("estimated_duration_hours")
+  compatibleVehicleType  String?  @map("compatible_vehicle_type")
+  versionNumber          Int      @default(1) @map("version_number")
+  active                 Boolean  @default(true)
+  createdAt              DateTime @default(now()) @map("created_at")
+  updatedAt              DateTime @updatedAt @map("updated_at")
+
+  trips                  Trip[]
+  routeStops             RouteStop[]
+  stationRelations       RouteStationRelation[]
+
+  @@map("route_templates")
+}
+
+model RouteStop {
+  id              String   @id @default(uuid())
+  routeTemplateId String   @map("route_template_id")
+  routeTemplate   RouteTemplate @relation(fields: [routeTemplateId], references: [id], onDelete: Cascade)
+  sequenceOrder   Int      @map("sequence_order")
+  name            String
+  locationType    String   @default("CLIENTE") // CLIENTE, POSTO, BASE, PONTO_APOIO
+  addressText     String   @map("address_text")
+  lat             Decimal? @db.Decimal(10, 7)
+  lng             Decimal? @db.Decimal(10, 7)
+  isMandatory     Boolean  @default(true) @map("is_mandatory")
+
+  @@unique([routeTemplateId, sequenceOrder])
+  @@map("route_stops")
+}
+
+model FuelStation {
+  id             String   @id @default(uuid())
+  organizationId String   @map("organization_id")
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  brand          String?
+  highway        String?
+  kmPost         String?  @map("km_post")
+  direction      String?  // NORTE, SUL, LESTE, OESTE, AMBOS
+  accessInfo     String?  @db.Text @map("access_info")
+  isTruckFriendly Boolean @default(true) @map("is_truck_friendly")
+  phone          String?
+  notes          String?  @db.Text
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  routeRelations RouteStationRelation[]
+  priceObservations FuelPriceObservation[]
+  fuelings       Fueling[]
+
+  @@map("fuel_stations")
+}
+
+model RouteStationRelation {
+  id              String   @id @default(uuid())
+  routeTemplateId String   @map("route_template_id")
+  routeTemplate   RouteTemplate @relation(fields: [routeTemplateId], references: [id], onDelete: Cascade)
+  fuelStationId   String   @map("fuel_station_id")
+  fuelStation     FuelStation @relation(fields: [fuelStationId], references: [id], onDelete: Cascade)
+  stopOrder       Int      @default(1) @map("stop_order")
+  deviationKm     Decimal  @default(0.00) @db.Decimal(8, 2) @map("deviation_km")
+  deviationMinutes Decimal @default(0.00) @db.Decimal(6, 2) @map("deviation_minutes")
+  isPreferred     Boolean  @default(false) @map("is_preferred")
+
+  @@unique([routeTemplateId, fuelStationId])
+  @@map("route_station_relations")
+}
+
+model FuelPriceObservation {
+  id               String   @id @default(uuid())
+  fuelStationId    String   @map("fuel_station_id")
+  fuelStation      FuelStation @relation(fields: [fuelStationId], references: [id], onDelete: Cascade)
+  fuelType         String   @default("DIESEL_S10") @map("fuel_type") // DIESEL_S10, DIESEL_S500, ARLA_32
+  pricePerLiter    Decimal  @db.Decimal(10, 4) @map("price_per_liter")
+  observedAt       DateTime @default(now()) @map("observed_at")
+  paymentCondition String   @default("A_VISTA") @map("payment_condition") // A_VISTA, FATURADO_15D, FATURADO_30D
+  source           String?  @default("MOTORISTA") // MOTORISTA, VISITA, TABELA_ANP, CONSULTOR
+  reportedBy       String?  @map("reported_by")
+
+  @@index([fuelStationId, fuelType, observedAt])
+  @@map("fuel_price_observations")
+}
+
+// ==========================================
+// 9. FINANCEIRO GERENCIAL, CAIXA E CONTAS
+// ==========================================
+
+model FinancialAccount {
+  id             String   @id @default(uuid())
+  organizationId String   @map("organization_id")
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  type           String   @default("CORRENTE") // CORRENTE, CAIXA, MOTORISTA_CUSTODIA
+  balance        Decimal  @default(0.00) @db.Decimal(14, 2)
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  settlements    FinancialSettlement[]
+  moneyMovements MoneyMovement[]
+  advances       TripAdvance[]
+
+  @@map("financial_accounts")
+}
+
+model FinancialCategory {
+  id             String   @id @default(uuid())
+  organizationId String   @map("organization_id")
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  type           String   @default("RECEITA") // RECEITA, DESPESA
+  code           String
+  isOperating    Boolean  @default(true) @map("is_operating")
+
+  @@unique([organizationId, code])
+  @@map("financial_categories")
+}
+
+model FinancialTitle {
+  id             String   @id @default(uuid())
+  organizationId String   @map("organization_id")
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  serviceId      String?  @map("service_id")
+  service        Service? @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  tripId         String?  @map("trip_id")
+  trip           Trip?    @relation(fields: [tripId], references: [id], onDelete: SetNull)
+  customerId     String?  @map("client_id")
+  customer       Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  type           String   @default("RECEBER") // RECEBER, PAGAR
+  code           String   @unique
+  description    String
+  originalAmount Decimal  @default(0.00) @db.Decimal(14, 2) @map("original_amount")
+  balanceAmount  Decimal  @default(0.00) @db.Decimal(14, 2) @map("balance_amount")
+  paidAmount     Decimal  @default(0.00) @db.Decimal(14, 2) @map("paid_amount")
+  dueDate        DateTime @map("due_date")
+  status         String   @default("PENDENTE") // PENDENTE, PARCIAL, LIQUIDADO, CANCELADO
+  version        Int      @default(1)
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  settlements    FinancialSettlement[]
+
+  @@map("financial_titles")
+}
+
+model FinancialSettlement {
+  id                 String   @id @default(uuid())
+  financialTitleId   String   @map("financial_title_id")
+  financialTitle     FinancialTitle @relation(fields: [financialTitleId], references: [id], onDelete: Cascade)
+  financialAccountId String   @map("financial_account_id")
+  financialAccount   FinancialAccount @relation(fields: [financialAccountId], references: [id])
+  settlementAmount   Decimal  @default(0.00) @db.Decimal(14, 2) @map("settlement_amount")
+  settlementDate     DateTime @default(now()) @map("settlement_date")
+  paymentMethod      String   @default("PIX") @map("payment_method") // PIX, BOLETO, TRANSFERENCIA, DINHEIRO
+  receiptDocumentUrl String?  @map("receipt_document_url")
+  notes              String?  @db.Text
+  createdAt          DateTime @default(now()) @map("created_at")
+
+  moneyMovements     MoneyMovement[]
+
+  @@map("financial_settlements")
+}
+
+model MoneyMovement {
+  id                    String   @id @default(uuid())
+  organizationId        String   @map("organization_id")
+  organization          Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  financialAccountId    String   @map("financial_account_id")
+  financialAccount      FinancialAccount @relation(fields: [financialAccountId], references: [id])
+  financialSettlementId String?  @map("financial_settlement_id")
+  financialSettlement   FinancialSettlement? @relation(fields: [financialSettlementId], references: [id], onDelete: SetNull)
+  type                  String   @default("ENTRADA") // ENTRADA, SAIDA, TRANSFERENCIA_SAIDA, TRANSFERENCIA_ENTRADA
+  amount                Decimal  @default(0.00) @db.Decimal(14, 2)
+  movementDate          DateTime @default(now()) @map("movement_date")
+  description           String
+  destinationAccountId  String?  @map("destination_account_id")
+  createdAt             DateTime @default(now()) @map("created_at")
+
+  @@map("money_movements")
+}
+
+model EconomicEntry {
+  id                  String   @id @default(uuid())
+  organizationId      String   @map("organization_id")
+  organization        Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  serviceId           String?  @map("service_id")
+  service             Service? @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  tripId              String?  @map("trip_id")
+  trip                Trip?    @relation(fields: [tripId], references: [id], onDelete: SetNull)
+  vehicleId           String?  @map("vehicle_id")
+  vehicle             Vehicle? @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  customerId          String?  @map("client_id")
+  customer            Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  type                String   @default("RECEITA_RECONHECIDA") // RECEITA_RECONHECIDA, CUSTO_VARIAVEL, RATEIO_FIXO
+  categoryCode        String   @map("category_code")
+  amount              Decimal  @default(0.00) @db.Decimal(14, 2)
+  competenceDate      DateTime @default(now()) @map("competence_date")
+  description         String
+  originReferenceId   String?  @map("origin_reference_id")
+  createdAt           DateTime @default(now()) @map("created_at")
+
+  costAllocations     CostAllocation[]
+
+  @@map("economic_entries")
+}
+
+model CostAllocation {
+  id                  String   @id @default(uuid())
+  economicEntryId     String   @map("economic_entry_id")
+  economicEntry       EconomicEntry @relation(fields: [economicEntryId], references: [id], onDelete: Cascade)
+  customerId          String   @map("client_id")
+  customer            Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  allocatedAmount     Decimal  @default(0.00) @db.Decimal(14, 2) @map("allocated_amount")
+  allocationPercentage Decimal @default(100.00) @db.Decimal(5, 2) @map("allocation_percentage")
+  notes               String?  @db.Text
+
+  @@map("cost_allocations")
+}
+
+// ==========================================
+// 10. ADIANTAMENTOS, DESPESAS E ACERTO
+// ==========================================
+
+model TripAdvance {
+  id                 String   @id @default(uuid())
+  tripId             String   @map("trip_id")
+  trip               Trip     @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  driverId           String   @map("driver_id")
+  driver             Driver   @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  financialAccountId String   @map("financial_account_id")
+  financialAccount   FinancialAccount @relation(fields: [financialAccountId], references: [id])
+  amount             Decimal  @default(0.00) @db.Decimal(14, 2)
+  grantedAt          DateTime @default(now()) @map("granted_at")
+  status             String   @default("CONCEDIDO") // CONCEDIDO, PRESTADO_CONTAS, ENCERRADO
+  notes              String?  @db.Text
+
+  @@map("trip_advances")
+}
+
+model ExpenseClaim {
+  id                  String   @id @default(uuid())
+  tripId              String   @map("trip_id")
+  trip                Trip     @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  driverId            String   @map("driver_id")
+  driver              Driver   @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  expenseType         String   @default("COMBUSTIVEL") @map("expense_type") // COMBUSTIVEL, PEDAGIO, ALIMENTACAO, HOSPEDAGEM, MANUTENCAO_URGENTE, OUTRO
+  amount              Decimal  @default(0.00) @db.Decimal(14, 2)
+  expenseDate         DateTime @default(now()) @map("expense_date")
+  isDirectCompanyPaid Boolean  @default(false) @map("is_direct_company_paid")
+  status              String   @default("PENDENTE") // PENDENTE, APROVADO, RECUSADO
+  receiptUrl          String?  @map("receipt_url")
+  notes               String?  @db.Text
+  createdAt           DateTime @default(now()) @map("created_at")
+
+  @@map("expense_claims")
+}
+
+model Fueling {
+  id                  String   @id @default(uuid())
+  tripId              String   @map("trip_id")
+  trip                Trip     @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  vehicleId           String   @map("vehicle_id")
+  vehicle             Vehicle  @relation(fields: [vehicleId], references: [id])
+  fuelStationId       String?  @map("fuel_station_id")
+  fuelStation         FuelStation? @relation(fields: [fuelStationId], references: [id], onDelete: SetNull)
+  fuelType            String   @default("DIESEL_S10") @map("fuel_type")
+  liters              Decimal  @default(0.00) @db.Decimal(10, 3)
+  pricePerLiter       Decimal  @default(0.00) @db.Decimal(10, 4) @map("price_per_liter")
+  totalAmount         Decimal  @default(0.00) @db.Decimal(14, 2) @map("total_amount")
+  odometer            Decimal? @db.Decimal(10, 2)
+  isDirectCompanyPaid Boolean  @default(false) @map("is_direct_company_paid")
+  receiptUrl          String?  @map("receipt_url")
+  createdAt           DateTime @default(now()) @map("created_at")
+
+  @@map("fuelings")
+}
+
+model TripSettlement {
+  id                    String   @id @default(uuid())
+  tripId                String   @unique @map("trip_id")
+  trip                  Trip     @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  driverId              String   @map("driver_id")
+  driver                Driver   @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  totalAdvance          Decimal  @default(0.00) @db.Decimal(14, 2) @map("total_advance")
+  totalApprovedExpenses Decimal  @default(0.00) @db.Decimal(14, 2) @map("total_approved_expenses")
+  refundToCompany       Decimal  @default(0.00) @db.Decimal(14, 2) @map("refund_to_company")
+  reimbursementToDriver Decimal  @default(0.00) @db.Decimal(14, 2) @map("reimbursement_to_driver")
+  netCompanyCost        Decimal  @default(0.00) @db.Decimal(14, 2) @map("net_company_cost")
+  status                String   @default("FECHADO") // PENDENTE, FECHADO
+  closedAt              DateTime @default(now()) @map("closed_at")
+  closedBy              String?  @map("closed_by")
+  idempotencyKey        String?  @unique @map("idempotency_key")
+
+  @@map("trip_settlements")
+}
+
+// ==========================================
+// 11. ANEXOS E DOCUMENTOS SEGUROS
+// ==========================================
+
+model Attachment {
+  id             String   @id @default(uuid())
+  organizationId String   @map("organization_id")
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  entityType     String   @map("entity_type")
+  entityId       String   @map("entity_id")
+  title          String
+  docType        String   @default("OUTRO") @map("doc_type") // NFE, CTE_MDFE, CONTRATO, COMPROVANTE, OUTRO
+  fileName       String   @map("file_name")
+  storedPath     String   @map("stored_path")
+  fileSize       Int      @map("file_size")
+  mimeType       String   @map("mime_type")
+  uploadedById   String?  @map("uploaded_by_id")
+  uploadedBy     User?    @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+  inspectedAt    DateTime? @map("inspected_at")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@index([organizationId, entityType, entityId])
+  blob AttachmentBlob?
+  @@map("attachments")
+}
+
+model AttachmentBlob {
+  attachmentId String @id @map("attachment_id")
+  attachment Attachment @relation(fields: [attachmentId], references: [id], onDelete: Cascade)
+  contents Bytes
+
+  @@map("attachment_blobs")
+}
+
+model RequestQuota {
+  key String @id @db.VarChar(100)
+  count Int
+  expiresAt DateTime @map("expires_at")
+
+  @@index([expiresAt])
+  @@map("request_quotas")
+}

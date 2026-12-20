@@ -1,0 +1,38 @@
+{
+    "name":  "mclog-erp-backend",
+    "version":  "1.0.0",
+    "private":  true,
+    "description":  "API local do MCLog ERP (Express, Prisma e PostgreSQL)",
+    "main":  "src/server.js",
+    "scripts":  {
+                    "dev":  "node --watch src/server.js",
+                    "start":  "node src/server.js",
+                    "build":  "node ../scripts/check-syntax.js backend",
+                    "lint":  "node ../scripts/check-syntax.js backend",
+                    "db:validate":  "npx prisma validate",
+                    "db:generate":  "npx prisma generate",
+                    "db:seed:base":  "node prisma/seed-base.js",
+                    "test:unit":  "node --test tests/unit/*.test.js",
+                    "test:integration":  "node --test tests/integration/*.test.js"
+                },
+    "dependencies":  {
+                         "@prisma/client":  "^5.22.0",
+                         "bcryptjs":  "^2.4.3",
+                         "cors":  "^2.8.5",
+                         "csv-parse":  "^7.0.3",
+                         "csv-stringify":  "^6.5.2",
+                         "decimal.js":  "^10.4.3",
+                         "express":  "^4.21.2",
+                         "express-rate-limit":  "^7.5.0",
+                         "express-session":  "^1.18.1",
+                         "helmet":  "^8.0.0",
+                         "multer":  "^2.5.0",
+                         "pdfkit":  "^0.16.0",
+                         "saxes":  "^6.0.0",
+                         "zod":  "^4.6.7"
+                     },
+    "devDependencies":  {
+                            "prisma":  "^5.22.0",
+                            "supertest":  "^7.0.0"
+                        }
+}
