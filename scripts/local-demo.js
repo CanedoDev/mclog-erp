@@ -11,12 +11,21 @@ const prisma = path.join(root, 'node_modules/prisma/build/index.js');
 const schema = path.join(root, 'backend/prisma/schema.prisma');
 const demoDb = 'mclog_erp_demo';
 const testDb = 'mclog_erp_test';
-const databasePort = 55449;
-const appPort = 58912;
+const databasePort = localPort('MCLOG_PG_PORT', 55449);
+const appPort = localPort('MCLOG_APP_PORT', 58912);
 const applicationRole = 'mclog_demo';
 const bootstrapRole = 'mclog_bootstrap';
 const windows = process.platform === 'win32';
 let bin;
+
+function localPort(name, fallback) {
+  const value = process.env[name];
+  if (value === undefined) return fallback;
+  if (!/^\d{1,5}$/.test(value) || Number(value) < 1024 || Number(value) > 65535) {
+    throw new Error(name + ' deve ser uma porta entre 1024 e 65535.');
+  }
+  return Number(value);
+}
 
 function postgresBin() {
   if (process.env.MCLOG_PG_BIN) return path.resolve(process.env.MCLOG_PG_BIN);
@@ -155,6 +164,7 @@ async function serve(env) {
 
 async function main(command) {
   if (!['setup', 'dev', 'test', 'stop'].includes(command)) throw new Error('Use setup, dev, test ou stop.');
+  if (appPort === databasePort) throw new Error('Escolha portas diferentes para a aplicação e o banco.');
   bin = postgresBin();
   if (command === 'stop') return stopPostgres();
   if (!fs.existsSync(prisma)) throw new Error('Execute npm install primeiro.');

@@ -24,6 +24,8 @@ npm run dev
 
 O primeiro comando baixa as dependências do projeto. O setup gera as credenciais da instalação, aplica as migrações, cria a conta e os cadastros de exemplo e prepara a interface. Pode ser executado de novo para aplicar migrações e atualizar a interface. O banco e suas configurações ficam em `.runtime/`, dentro desta pasta. As portas locais são `58912` para a aplicação e `55449` para o banco. O usuário e a senha acima servem apenas para esta demonstração local.
 
+Se uma porta já estiver ocupada, escolha duas portas livres. No PowerShell, por exemplo, use `$env:MCLOG_APP_PORT = '58913'` e `$env:MCLOG_PG_PORT = '55450'` antes de executar o setup. Use os mesmos valores em `setup`, `dev`, `test:integration` e `stop` e abra a porta da aplicação escolhida no navegador.
+
 ## O que experimentar
 
 - **Clientes e CRM**. Abra um cliente fictício, acompanhe oportunidades no Kanban, monte propostas e veja os serviços vinculados. Os projetos de consultoria têm acompanhamento próprio.
