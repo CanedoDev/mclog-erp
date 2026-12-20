@@ -749,8 +749,8 @@ export default function RoutesStationsPage() {
     setMapSearchResults([]);
   };
 
-  // Link do Google Maps pronto para o WhatsApp do caminhoneiro
-  const driverWhatsAppGoogleMapsUrl = useMemo(() => {
+  // Link do Google Maps para o motorista
+  const driverGoogleMapsUrl = useMemo(() => {
     const params = new URLSearchParams();
     params.set('api', '1');
     params.set('origin', originInput);
@@ -764,8 +764,7 @@ export default function RoutesStationsPage() {
     return `https://www.google.com/maps/dir/?${params.toString()}`;
   }, [originInput, destinationInput, selectedTripStops]);
 
-  // Copiar link ou mandar no WhatsApp
-  const handleShareToWhatsApp = () => {
+  const handleCopyRoute = async () => {
     const stopsList = selectedTripStops.map((s, idx) => `  ${idx + 1}. ${s.name} (${CATEGORY_META[s.category]?.short || 'Parada'})`).join('\n');
     const msg = [
       `🚛 *MC Logistics — Rota e Paradas Homologadas*`,
@@ -773,10 +772,15 @@ export default function RoutesStationsPage() {
       `🏁 *Destino:* ${destinationInput}`,
       selectedTripStops.length > 0 ? `\n🛑 *Paradas e Postos Homologados:*\n${stopsList}\n` : '',
       `👉 *Clique no link abaixo para abrir a rota no Google Maps e iniciar a viagem:*`,
-      driverWhatsAppGoogleMapsUrl
+      driverGoogleMapsUrl
     ].join('\n');
 
-    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+    try {
+      await navigator.clipboard.writeText(msg);
+      setFeedbackMsg({ type: 'success', text: 'Trajeto copiado.' });
+    } catch {
+      setFeedbackMsg({ type: 'error', text: 'Não foi possível copiar o trajeto neste navegador.' });
+    }
   };
 
   // Salvar novo posto/oficina
@@ -862,11 +866,11 @@ export default function RoutesStationsPage() {
 
         <button
           type="button"
-          onClick={handleShareToWhatsApp}
+          onClick={handleCopyRoute}
           className="btn-primary py-3.5 px-6 text-sm md:text-base font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-md flex items-center gap-2.5 shrink-0"
         >
           <Share2 size={20} />
-          <span>Enviar Trajeto no WhatsApp</span>
+          <span>Copiar trajeto</span>
         </button>
       </div>
 
@@ -1318,10 +1322,10 @@ export default function RoutesStationsPage() {
               </span>
               <button
                 type="button"
-                onClick={handleShareToWhatsApp}
+                onClick={handleCopyRoute}
                 className="btn-primary py-2 px-4 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white"
               >
-                Mandar no WhatsApp
+                Copiar trajeto
               </button>
             </div>
           )}

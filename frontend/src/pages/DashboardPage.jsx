@@ -289,7 +289,7 @@ export default function DashboardPage({ user }) {
                   </div>
                   <div className="min-w-0">
                     <div className="row-name-16 truncate">Rotas Waze & Postos Diesel S10</div>
-                    <div className="row-sub-13 truncate">Navegação direta via WhatsApp pro motorista</div>
+                    <div className="row-sub-13 truncate">Link de navegação para o motorista</div>
                   </div>
                 </div>
                 <div className="text-right shrink-0">

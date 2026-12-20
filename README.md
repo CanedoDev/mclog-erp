@@ -33,7 +33,7 @@ Se uma porta já estiver ocupada, escolha duas portas livres. No PowerShell, por
 - **Financeiro**. Abra as contas de exemplo, crie um título a pagar ou a receber e acompanhe as baixas.
 - **Colaboradores e gestão**. Cadastre colaboradores, consulte o histórico de ações e explore os indicadores e relatórios gerenciais. Alguns módulos começam vazios para demonstrar o fluxo de cadastro.
 
-A aplicação e o banco rodam localmente. Na tela de rotas, mapas e cálculos de trajetos usam serviços públicos e precisam de internet. Links de mapas e compartilhamento abrem serviços externos quando clicados. Use dados fictícios também nesses fluxos.
+A aplicação e o banco rodam localmente. Na tela de rotas, mapas e cálculos de trajetos usam serviços públicos e precisam de internet. Links de mapas abrem o mapa público quando clicados. O resumo do trajeto pode ser copiado pelo navegador. Use dados fictícios também nesses fluxos.
 
 ## Arquitetura e testes
 
