@@ -149,7 +149,7 @@ class SecurityLgpdService {
       },
       {
         id: 'ROPA-03',
-        activity: 'Autenticação Interna dos Sócios, Controle de Sessão e Trilha de Auditoria',
+        activity: 'Autenticação Interna, Controle de Sessão e Trilha de Auditoria',
         dataSubjects: 'Usuários fictícios de demonstração',
         dataCategories: 'Nome, usuário, e-mail, hash bcrypt de senha, endereço IP de acesso e registro de ações (AuditLog)',
         legalBasis: 'Art. 7º, IX (Legítimo Interesse em Segurança da Informação e Prevenção à Fraude) e Art. 46 da LGPD',
